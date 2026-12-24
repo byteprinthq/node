@@ -3,6 +3,8 @@
 A small program that runs beside Wings and does what Wings cannot: search through all files of a server, show what takes the space, bring files over from
 another host, make encrypted backups, put names with certificates in front of ports, and look for harmful files. Other extensions use it. Wings stays as it is.
 
+Made by [Zrzur](https://zrzur.com), part of [Byteprint](https://github.com/byteprinthq): extensions and a new look for Pterodactyl v2.
+
 ![The page Node with a connected machine and a switch for each thing it can do](art/page.webp)
 
 ## What you get
@@ -109,12 +111,18 @@ Servers, files and backups stay. Everything else goes, also keys and certificate
     daemon/dev.sh cargo test
     byp dev
 
-By Zrzur. restic (BSD-2-Clause) and Caddy (Apache-2.0) are programs of their own and are fetched from their makers.
 The work of others inside the program, with its licences, is in [THIRD-PARTY.md](THIRD-PARTY.md) and in `byteprint-node licences`.
+
+## Made by Zrzur
+
+This is part of [Byteprint](https://github.com/byteprinthq), a volunteer project by [Zrzur](https://zrzur.com), the open-source group chat for friends and communities.
+Questions and wishes: the issues here, or the [Zrzur server](https://zrzur.cc/zrzur).
+
+restic (BSD-2-Clause) and Caddy (Apache-2.0) are programs of their own and are fetched from their makers.
 
 ## Licence
 
-[PolyForm Perimeter 1.0.0](LICENSE). Copyright (c) 2026 Zrzur. In plain words (the licence itself is what counts):
+[PolyForm Perimeter 1.0.0](LICENSE). Copyright (c) 2026 [Zrzur](https://zrzur.com). In plain words (the licence itself is what counts):
 
 - You may use it for free, also on a panel you earn money with.
 - You may read the code, change it for yourself, and send changes back.
