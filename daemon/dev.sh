@@ -4,6 +4,8 @@
 # The caches are two named volumes (byteprint-node-cargo, byteprint-node-target).
 set -e; cd "$(dirname "$0")"; export MSYS_NO_PATHCONV=1
 here=$(pwd -W 2>/dev/null || pwd)
+# Six cores at most, and never more than there are.
+have=$(docker info -f '{{.NCPU}}'); [ "$have" -lt 6 ] || have=6
 docker image inspect byteprint-node-dev:1 >/dev/null 2>&1 || docker build -q -t byteprint-node-dev:1 -f dev.Dockerfile . >/dev/null
-exec docker run --rm -e CARGO_BUILD_JOBS ${RUN:-} --cpus "${CPUS:-6}" --memory 6g -v "$here:/src" -v "$here/../THIRD-PARTY.md:/THIRD-PARTY.md:ro" -v "$here/../resources:/resources:ro" -v byteprint-node-cargo:/usr/local/cargo/registry -v byteprint-node-target:/target \
+exec docker run --rm -e CARGO_BUILD_JOBS ${RUN:-} --cpus "${CPUS:-$have}" --memory 6g -v "$here:/src" -v "$here/../THIRD-PARTY.md:/THIRD-PARTY.md:ro" -v "$here/../resources:/resources:ro" -v byteprint-node-cargo:/usr/local/cargo/registry -v byteprint-node-target:/target \
   -e CARGO_TARGET_DIR=/target -w /src byteprint-node-dev:1 "$@"
