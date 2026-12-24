@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.1
+
+- The install command looks for `bunzip2` first. On a small system without it, it used to stop in the middle: connected, but not running
+- It also works where root's new files are closed to everybody else (`umask 077`): the program could not read its settings there
+
 ## 1.3.0
 
 - Connecting sets 20 free ports aside for answers while a server is off (`motd_ports`), if there are none, and says which. `--no-motd-ports`, or a switch on the page, refuses it

@@ -13,6 +13,8 @@
 # --remove             take everything away again; backups stay
 # Everything stands in main(), which the last line starts: a download that stops half way does nothing.
 set -eu
+# Some machines give new files to root alone. The program runs as another user and has to read its settings.
+umask 022
 
 panel='@PANEL@'
 code=${pairing_code:-} connect= with= wings=/etc/pterodactyl/config.yml listen= only_from= plain= ports= no_aside= remove= program=
@@ -149,6 +151,9 @@ main() {
   esac
   [ "$sum" != none ] || stop "The panel has no program for $kind. Install the extension Node on the panel again, then run this command again."
 
+  # Before the code is used up: a small system may lack these.
+  case ",$with," in *,restic,*) command -v bunzip2 >/dev/null || stop 'bunzip2 is missing, and backups need it. Install the package bzip2 (apt install bzip2, dnf install bzip2), then run the same command again. Nothing was changed.' ;; esac
+
   work=$(mktemp -d)
   trap 'rm -rf "$work"' EXIT
   case "$panel" in
@@ -179,7 +184,6 @@ main() {
   fi
   case ",$with," in *,restic,*)
     get "https://github.com/restic/restic/releases/download/v0.18.1/restic_0.18.1_linux_$restic_kind.bz2" restic.bz2 "$restic_sum"
-    command -v bunzip2 >/dev/null || stop 'bunzip2 is missing. Install the package bzip2 (apt install bzip2, dnf install bzip2), then run the update command from the page Node.'
     bunzip2 "$work/restic.bz2"; ready restic ;;
   esac
   case ",$with," in *,caddy,*)
