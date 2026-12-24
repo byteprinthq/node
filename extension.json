@@ -1,0 +1,20 @@
+{
+  "id": "node",
+  "name": "Node",
+  "version": "1.3.0",
+  "author": "Zrzur",
+  "license": "PolyForm-Perimeter-1.0.0",
+  "icon": "art/icon.png",
+  "description": "A small program beside Wings that searches, fetches and backs up files for other extensions.",
+  "provider": "Node\\NodeProvider",
+  "autoload": { "Node\\": "php/" },
+  "requires": { "panel": "^2.0", "php": "^8.3", "sdk": "^2.0" },
+  "ui": {
+    "entry": "dist/client.js",
+    "mode": "native",
+    "prefix": "node",
+    "screens": [
+      { "id": "nodes", "area": "admin", "path": "node", "nav": { "label": "Node", "icon": "server-cog", "order": 60 } }
+    ]
+  }
+}

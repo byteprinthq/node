@@ -1,0 +1,54 @@
+/* Your classes start with node: so they never touch the panel's. The colours are the panel's, so every theme fits. */
+@import 'tailwindcss/theme.css' layer(theme) prefix(node);
+@import 'tailwindcss/utilities.css' layer(utilities) prefix(node);
+@import '@pterodactyl/sdk/theme.css';
+@source './**/*.{ts,tsx}';
+
+/* The quiet colour of the panel is hard to read on its cards. Mixed with the colour of the text it reaches 4.5 to 1, dark and light.
+   It is set on the parts inside, because a colour cannot be made of itself.
+   Every part of a dialog has data-ui='dialog', so its root is named: otherwise the colour is lost in the parts inside. */
+.node-root,
+[data-ui='dialog'][data-part='root']:has(.node-dialog) {
+    --node-quiet: color-mix(in oklab, var(--muted-foreground) 25%, var(--foreground));
+    --node-alarm: color-mix(in oklab, var(--destructive) 30%, var(--foreground));
+}
+.node-root > *,
+[data-ui='dialog'][data-part='root']:has(.node-dialog) > * {
+    --muted-foreground: var(--node-quiet);
+    --color-muted-foreground: var(--node-quiet);
+}
+:is(.node-root, [data-ui='dialog']:has(.node-dialog)) :is(.node\:text-muted-foreground, .input-help, [data-part='description'], h1 + p, label + p) {
+    color: var(--node-quiet);
+}
+.node-failed {
+    color: var(--node-alarm);
+}
+
+/* The panel writes buttons, labels and titles in capitals. Here they are sentences. */
+:is(.node-root, [data-ui='dialog']:has(.node-dialog)) :is(button, a, label, h1, h2, h3, [data-part]) {
+    text-transform: none !important;
+    letter-spacing: normal !important;
+}
+
+/* A long name without a space breaks instead of pushing the buttons out. */
+[data-ui='dialog']:has(.node-dialog) :is(h1, h2, h3, [data-part='title'], p) {
+    overflow-wrap: anywhere;
+}
+
+/* The title and the first sentence of a box start where the rest of it does. */
+[data-ui='dialog']:has(.node-dialog[dir='rtl']) :is([data-part='title'], [data-part='description'], h2) {
+    direction: rtl;
+    text-align: start;
+}
+[data-ui='dialog']:has(.node-dialog[dir='rtl']) [data-part='heading'] {
+    flex: 1;
+    min-width: 0;
+}
+
+[data-ui='dialog']:has(.node-dialog[dir='rtl']) h2 {
+    padding-inline: 0 2.75rem;
+}
+
+.node-dialog[dir='rtl'] [role='alert'] > svg {
+    margin-inline: 0 0.75rem;
+}
