@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.2
+
+- Questions from machines and the install script have request limits of their own; clicks elsewhere in the panel can no longer use them up, or the other way round
+- Before a domain for web pages is added, the program sees when another program holds port 80 or 443, and Web Domains 1.0.1 says so, with what to do and the command that shows which program, instead of failing later
+- Joining a server that is off waits up to 10 seconds for a busy panel, so the person reads that it is starting and not that it is off
+
 ## 1.3.1
 
 - The install command looks for `bunzip2` first. On a small system without it, it used to stop in the middle: connected, but not running

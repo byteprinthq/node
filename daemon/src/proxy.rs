@@ -21,7 +21,7 @@ use std::{
     net::{IpAddr, SocketAddr},
     path::{Path, PathBuf},
     sync::Arc,
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tokio::sync::Mutex;
 
@@ -161,6 +161,8 @@ pub struct Proxy {
     own_names: Vec<String>,
     path: PathBuf,
     names: Mutex<BTreeMap<String, Entry>>,
+    /// Ports for names that another program holds, and when that was looked at.
+    held: std::sync::Mutex<(Option<Instant>, Vec<u16>)>,
 }
 
 /// A name of a machine as the internet knows it: letters, digits and hyphens in at least two parts.
@@ -188,7 +190,7 @@ impl Proxy {
         let all: BTreeMap<String, Value> = std::fs::read(&path).ok().and_then(|text| serde_json::from_slice(&text).ok()).unwrap_or_default();
         // One that cannot be read must not take the others with it.
         let names = all.into_iter().filter_map(|(name, entry)| serde_json::from_value(entry).inspect_err(|error| eprintln!("proxy: {name} is left out: {error}")).ok().map(|entry| (name, entry))).collect();
-        Self { config, own_names, path, names: Mutex::new(names) }
+        Self { config, own_names, path, names: Mutex::new(names), held: Default::default() }
     }
 
     pub fn is_there(&self) -> bool {
@@ -197,7 +199,45 @@ impl Proxy {
 
     /// For the panel: what this version can do, and how it is set up.
     pub fn offers(&self) -> Value {
-        json!({ "certificates": self.config.certificates, "http_port": self.config.http_port, "https_port": self.config.https_port, "options": ["password", "to", "headers", "by", "all", "silent", "closed"], "names_per_server": self.config.names_per_server })
+        json!({ "certificates": self.config.certificates, "http_port": self.config.http_port, "https_port": self.config.https_port, "options": ["password", "to", "headers", "by", "all", "silent", "closed"], "names_per_server": self.config.names_per_server, "taken": self.held.lock().map(|held| held.1.iter().map(|port| json!({ "port": port })).collect::<Vec<_>>()).unwrap_or_default() })
+    }
+
+    /// Which ports for names another program holds: our own Caddy tries to take each one, and says when it cannot. Nothing is
+    /// connected to, so no firewall and no other program's log is in it, and what our Caddy holds already is never "another".
+    /// Only while no name is switched on: then Caddy holds them for the names. Which program it is, the node cannot know.
+    pub async fn look(&self) {
+        if !self.is_there() {
+            return;
+        }
+        // Kept until the end, so that no name arrives in between.
+        let names = self.names.lock().await;
+        let before = self.held.lock().map(|held| held.clone()).unwrap_or_default();
+        let mut held = Vec::new();
+        if names.is_empty() {
+            // A minute for "free". Sooner for "held": somebody may be at it, to stop that program.
+            if before.0.is_some_and(|at| at.elapsed() < Duration::from_secs(if before.1.is_empty() { 60 } else { 10 })) {
+                return;
+            }
+            for port in [self.config.http_port, self.config.https_port] {
+                let mut only = self.whole(&names);
+                only["apps"] = json!({ "http": { "servers": { "look": { "listen": [format!(":{port}")], "automatic_https": { "disable": true } } } } });
+                // Any other trouble (no right to the port, no Caddy) is not another program.
+                // No answer in time is not "held".
+                let tried = tokio::time::timeout(Duration::from_secs(2), self.post(&only)).await;
+                if tried.is_ok_and(|answer| answer.is_err_and(|problem| problem.text.contains("address already in use"))) {
+                    held.push(port);
+                }
+            }
+            // And back to holding nothing.
+            match tokio::time::timeout(Duration::from_secs(2), self.load(&names)).await {
+                Ok(Err(problem)) => eprintln!("proxy: {problem}"),
+                Err(_) => eprintln!("proxy: Caddy does not answer"),
+                Ok(Ok(())) => {}
+            }
+        }
+        if let Ok(mut kept) = self.held.lock() {
+            *kept = (names.is_empty().then(Instant::now), held);
+        }
     }
 
     fn whole(&self, names: &BTreeMap<String, Entry>) -> Value {
@@ -255,8 +295,12 @@ impl Proxy {
     }
 
     async fn load(&self, names: &BTreeMap<String, Entry>) -> Result<()> {
+        self.post(&self.whole(names)).await
+    }
+
+    async fn post(&self, config: &Value) -> Result<()> {
         let stream = tokio::net::UnixStream::connect(&self.config.socket).await.map_err(|error| problem("not_there", format!("Caddy: {error}")))?;
-        let answer = client::send(stream, client::local("/load", serde_json::to_vec(&self.whole(names)).unwrap_or_default())?).await?;
+        let answer = client::send(stream, client::local("/load", serde_json::to_vec(config).unwrap_or_default())?).await?;
         let status = answer.status();
         let body = client::small_body(answer, 64 * 1024).await?;
         if status == StatusCode::OK {
@@ -393,6 +437,7 @@ impl Proxy {
     }
 }
 
+/// The socket that listens on this port, out of the tables of Linux, on whatever address: any of them is in the way.
 /// Somebody is sent to this name by another one.
 fn free(names: &BTreeMap<String, Entry>, name: &str) -> Result<()> {
     match names.iter().find(|(_, entry)| entry.options.to.as_deref() == Some(name)) {
@@ -434,6 +479,68 @@ pub fn any(mut config: ClientConfig) -> ClientConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A Caddy that cannot take 443 and may not take 80, and keeps what it was told.
+    fn caddy(socket: PathBuf) -> std::sync::Arc<std::sync::Mutex<Vec<String>>> {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let told = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let kept = told.clone();
+        let listener = tokio::net::UnixListener::bind(socket).unwrap();
+        tokio::spawn(async move {
+            while let Ok((mut stream, _)) = listener.accept().await {
+                let (mut read, mut part) = (Vec::new(), [0; 4096]);
+                while let Ok(n @ 1..) = stream.read(&mut part).await {
+                    read.extend_from_slice(&part[..n]);
+                    // The configuration is one JSON value: whole when it parses.
+                    let body = read.windows(4).position(|end| end == b"\r\n\r\n").map(|at| &read[at + 4..]);
+                    if body.is_some_and(|body| serde_json::from_slice::<Value>(body).is_ok()) {
+                        break;
+                    }
+                }
+                let said = String::from_utf8_lossy(&read).into_owned();
+                let why = if said.contains(r#"[":443"]"#) { Some("listening on :443: listen tcp :443: bind: address already in use") } else if said.contains(r#"[":80"]"#) { Some("listen tcp :80: bind: permission denied") } else { None };
+                kept.lock().unwrap().push(said);
+                let (status, body) = why.map_or(("200 OK", String::new()), |why| ("400 Bad Request", json!({ "error": why }).to_string()));
+                let _ = stream.write_all(format!("HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes()).await;
+            }
+        });
+        told
+    }
+
+    #[tokio::test]
+    async fn ports_somebody_else_holds() {
+        let folder = tempfile::tempdir().unwrap();
+        let config = ProxyConfig { http_port: 80, https_port: 443, socket: folder.path().join("admin.sock"), ..ProxyConfig::default() };
+        let told = caddy(config.socket.clone());
+        let proxy = Proxy::open(config, vec![], folder.path());
+        proxy.look().await;
+        // Only what is in use counts, not what may not be taken.
+        assert_eq!(proxy.offers()["taken"], json!([{ "port": 443 }]));
+        // Two tries, and back to a configuration that holds nothing.
+        assert_eq!(told.lock().unwrap().len(), 3);
+        assert!(!told.lock().unwrap()[2].contains("apps"));
+        // Asked again at once: no third look into anybody's log.
+        proxy.look().await;
+        assert_eq!(told.lock().unwrap().len(), 3);
+        // With a name switched on the web server holds the ports itself: that is nothing to report.
+        proxy.names.try_lock().unwrap().insert("a.example.com".into(), Entry { server: "one".into(), address: [127, 0, 0, 1].into(), port: 8100, options: Options::default() });
+        proxy.look().await;
+        assert_eq!(proxy.offers()["taken"], json!([]));
+        assert_eq!(told.lock().unwrap().len(), 3);
+    }
+
+    #[tokio::test]
+    async fn no_answer_is_not_held() {
+        let folder = tempfile::tempdir().unwrap();
+        let config = ProxyConfig { socket: folder.path().join("admin.sock"), ..ProxyConfig::default() };
+        // Takes the question and never answers.
+        let _silent = tokio::net::UnixListener::bind(&config.socket).unwrap();
+        let proxy = Proxy::open(config, vec![], folder.path());
+        let started = Instant::now();
+        proxy.look().await;
+        assert_eq!(proxy.offers()["taken"], json!([]));
+        assert!(started.elapsed() < Duration::from_secs(8));
+    }
 
     #[test]
     fn names() {

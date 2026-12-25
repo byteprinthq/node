@@ -218,6 +218,7 @@ impl Node {
             "info" => {
                 let (state, days) = (self.config.state.clone(), self.config.limits.away_days);
                 let away = tokio::task::spawn_blocking(move || scan::about_away(&state, days)).await.unwrap_or_default();
+                self.proxy.look().await;
                 self.info(&away, self.doors.used().await)
             }
             "search" => {

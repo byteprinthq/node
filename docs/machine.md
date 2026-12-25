@@ -94,6 +94,8 @@ The program that is installed can do it alone: `byteprint-node ports` as root, t
 
 ## What it asks the panel
 
+When another program of the machine listens on one of these two ports, Web Domains says which port is held and adds no domain until it is free. `sudo ss -ltnp 'sport = :443'` shows the program: the service itself cannot know which one it is. It is looked at only while no domain is switched on. The web server of this program tries to take each port and says when it cannot: nothing is connected to, and no firewall is in the way.
+
 Only what a door says while its server is off, when an extension asked for that. The question is signed with the program's own key; it holds the server, the port and, when somebody
 tries to join, their name and address. `byteprint-node ports`, which only you start, asks which allocations the node has; it is signed the same way.
 

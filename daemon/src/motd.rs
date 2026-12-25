@@ -330,7 +330,9 @@ impl Asker {
             "node": self.node, "server": entry.server, "port": entry.door.port,
             "kind": if join.is_some() { "join" } else { "list" }, "name": join.map(|(name, _)| name), "address": join.map(|(_, address)| address),
         });
-        let limit = Duration::from_secs(if join.is_some() { 4 } else { 2 });
+        // A panel under load can take seconds. Who is joining waits that long: the panel starts the server for them all the same,
+        // and "it is off" would be the wrong thing to read then. The server list does not wait.
+        let limit = Duration::from_secs(if join.is_some() { 10 } else { 2 });
         let (status, answer) = client::ask_panel(&self.panel, &self.identity, "door", question, limit).await?;
         if status != 200 {
             return Err(problem("panel", format!("The panel answered {status}.")));
@@ -622,7 +624,7 @@ async fn serve(heard: Heard, wish: Wish, from: SocketAddr, door: &Behind) -> std
     if through(&mut stream, from, &said, &wish, &door.entry.door).await? {
         return Ok(());
     }
-    tokio::time::timeout(Duration::from_secs(12), answer(&mut stream, from.ip(), &wish, door)).await?
+    tokio::time::timeout(Duration::from_secs(14), answer(&mut stream, from.ip(), &wish, door)).await?
 }
 
 /// Hands a connection to the server. False when nobody is there: Docker may hold the port open long before the game listens,
@@ -812,6 +814,23 @@ mod tests {
         // The panel is gone and would fail, but nobody asks again so soon.
         assert_eq!(two.for_join(Some("Alice"), [10, 0, 0, 2].into()).await["text"], "Back at eight");
         assert!(told.recv().await.is_none(), "nobody asked a third time");
+    }
+
+    #[tokio::test]
+    async fn a_slow_panel_still_greets_the_one_who_joins() {
+        let folder = tempfile::tempdir().unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut part = [0; 4096];
+            let _ = stream.read(&mut part).await.unwrap();
+            tokio::time::sleep(Duration::from_secs(6)).await;
+            let answer = r#"{"answer":{"text":"Starting","refusal":"Good timing"}}"#;
+            stream.write_all(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{answer}", answer.len()).as_bytes()).await.unwrap();
+        });
+        let one = Behind::new(Entry { server: ONE.into(), door: Door { ask: true, ..door(1, 2) } }, Arc::new(asker(&address, folder.path())));
+        assert_eq!(one.for_join(Some("Alice"), [10, 0, 0, 1].into()).await["text"], "Good timing");
     }
 
     #[test]
