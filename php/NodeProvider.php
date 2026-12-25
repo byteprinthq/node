@@ -11,7 +11,10 @@ final class NodeProvider extends ExtensionProvider
     public function boot(): void
     {
         $this->loadExtensionTranslations();
-        $this->registerApiRoutes();
-        $this->registerWebRoutes($this->extensionPath('routes', 'web.php'));
+        // Only for our own addresses: routes nobody asks for make every page of the panel slower.
+        if (OwnRoutes::needed($this->id())) {
+            $this->registerApiRoutes();
+            $this->registerWebRoutes($this->extensionPath('routes', 'web.php'));
+        }
     }
 }

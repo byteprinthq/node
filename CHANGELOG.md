@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.3
+
+- Every page of the panel starts faster: the addresses of Node are only read when somebody asks for them
+
 ## 1.3.2
 
 - Questions from machines and the install script have request limits of their own; clicks elsewhere in the panel can no longer use them up, or the other way round
