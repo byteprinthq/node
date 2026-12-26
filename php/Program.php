@@ -23,7 +23,7 @@ final class Program
     public const string OLDEST = '1.0.0';
 
     /** The one that comes with this extension. The page can be newer. */
-    public const string VERSION = '1.4.0';
+    public const string VERSION = '1.4.1';
 
     /** Bytes of one answer. The longest honest ones have about two million. */
     private const int MOST = 16 * 1024 * 1024;

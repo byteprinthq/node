@@ -193,43 +193,53 @@ fn item(name: String, about: &FileAttributes) -> Item {
     Item { name, kind, size: about.size.unwrap_or(0), modified: about.mtime.map(i64::from), executable: about.permissions.unwrap_or(0) & 0o100 != 0 }
 }
 
+async fn list_folder(files: &RawSftpSession, folder: &str, room: &mut Space) -> Result<Vec<Item>> {
+    let open = files.opendir(folder).await.map_err(told)?.handle;
+    let mut items = Vec::new();
+    let read = async {
+        loop {
+            // An answer may be without any name, and the next one, too.
+            room.take(16)?;
+            match files.readdir(open.clone()).await {
+                Ok(names) => {
+                    for file in names.files {
+                        let name = cut(&file.filename.to_string(), 300).to_owned();
+                        if name == "." || name == ".." {
+                            continue;
+                        }
+                        // A link to a file counts as that file. Links to folders could go round in circles.
+                        let mut found = item(name, &file.attrs);
+                        if file.attrs.file_type().is_symlink() && let Ok(about) = files.stat(far_join(folder, &found.name)).await && about.attrs.file_type().is_file() {
+                            found = item(found.name, &about.attrs);
+                        }
+                        room.add(&mut items, found)?;
+                    }
+                }
+                Err(error) if is_end(&error) => return Ok(()),
+                Err(error) => return Err(told(error)),
+            }
+        }
+    }
+    .await;
+    // Also after an error: the other machine lets only so many be open at once, often 1024.
+    let _ = files.close(open).await;
+    read.map(|()| items)
+}
+
+fn open_file(files: &Arc<RawSftpSession>, handle: &Handle, job: &Arc<Job>, path: &str, from: u64) -> Result<Box<dyn Read>> {
+    let asked = async { files.open(path, OpenFlags::READ, FileAttributes::empty()).await.map_err(told) };
+    let open = handle.block_on(job.during(asked))?.handle;
+    Ok(Box::new(Reader { files: files.clone(), job: job.clone(), handle: handle.clone(), open, asked: VecDeque::new(), next: from, at: from, piece: Vec::new(), used: 0, end: false }))
+}
+
 impl Far for Sftp {
     fn list(&mut self, folder: &str, room: &mut Space) -> Result<Vec<Item>> {
         let folder = if folder.is_empty() { "." } else { folder };
-        self.handle.block_on(self.job.during(async {
-            let open = self.files.opendir(folder).await.map_err(told)?.handle;
-            let mut items = Vec::new();
-            loop {
-                // An answer may be without any name, and the next one, too.
-                room.take(16)?;
-                match self.files.readdir(open.clone()).await {
-                    Ok(names) => {
-                        for file in names.files {
-                            let name = cut(&file.filename.to_string(), 300).to_owned();
-                            if name == "." || name == ".." {
-                                continue;
-                            }
-                            // A link to a file counts as that file. Links to folders could go round in circles.
-                            let mut found = item(name, &file.attrs);
-                            if file.attrs.file_type().is_symlink() && let Ok(about) = self.files.stat(far_join(folder, &found.name)).await && about.attrs.file_type().is_file() {
-                                found = item(found.name, &about.attrs);
-                            }
-                            room.add(&mut items, found)?;
-                        }
-                    }
-                    Err(error) if is_end(&error) => break,
-                    Err(error) => return Err(told(error)),
-                }
-            }
-            let _ = self.files.close(open).await;
-            Ok(items)
-        }))
+        self.handle.block_on(self.job.during(list_folder(&self.files, folder, room)))
     }
 
     fn open(&mut self, path: &str, from: u64) -> Result<Box<dyn Read + '_>> {
-        let asked = async { self.files.open(path, OpenFlags::READ, FileAttributes::empty()).await.map_err(told) };
-        let open = self.handle.block_on(self.job.during(asked))?.handle;
-        Ok(Box::new(Reader { files: self.files.clone(), job: self.job.clone(), handle: self.handle.clone(), open, asked: VecDeque::new(), next: from, at: from, piece: Vec::new(), used: 0, end: false }))
+        open_file(&self.files, &self.handle, &self.job, path, from)
     }
 }
 
@@ -237,7 +247,7 @@ impl Far for Sftp {
 /// A piece that was asked for and is on its way.
 type Piece = JoinHandle<std::result::Result<Vec<u8>, russh_sftp::client::error::Error>>;
 
-struct Reader<H: Clone> {
+struct Reader<H: Clone + Into<russh_sftp::protocol::SftpHandle> + Send + 'static> {
     files: Arc<RawSftpSession>,
     job: Arc<Job>,
     handle: Handle,
@@ -282,7 +292,7 @@ impl<H: Clone + Into<russh_sftp::protocol::SftpHandle> + Send + 'static> Reader<
     }
 }
 
-impl<H: Clone> Reader<H> {
+impl<H: Clone + Into<russh_sftp::protocol::SftpHandle> + Send + 'static> Reader<H> {
     fn forget(&mut self) {
         for (_, asked) in self.asked.drain(..) {
             asked.abort();
@@ -302,8 +312,79 @@ impl<H: Clone + Into<russh_sftp::protocol::SftpHandle> + Send + 'static> Read fo
     }
 }
 
-impl<H: Clone> Drop for Reader<H> {
+impl<H: Clone + Into<russh_sftp::protocol::SftpHandle> + Send + 'static> Drop for Reader<H> {
+    /// The file is closed over there as well. The other machine lets only so many be open at once, often 1024, and then opens no more.
     fn drop(&mut self) {
         self.forget();
+        let (files, open) = (self.files.clone(), self.open.clone());
+        self.handle.spawn(async move { files.close(open).await });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use russh_sftp::{protocol::{Data, Handle as Opened, Name, SftpHandle, SftpString, Status}, server};
+    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+
+    /// A machine that lets three files or folders be open at once. Folders end with an error of their own.
+    struct Few(Arc<AtomicUsize>);
+
+    impl Few {
+        fn one_more(&self, id: u32) -> std::result::Result<Opened, StatusCode> {
+            if self.0.fetch_add(1, SeqCst) >= 3 { return Err(StatusCode::Failure) }
+            Ok(Opened { id, handle: SftpHandle::from("x") })
+        }
+    }
+
+    impl server::Handler for Few {
+        type Error = StatusCode;
+        fn unimplemented(&self) -> StatusCode {
+            StatusCode::OpUnsupported
+        }
+        async fn open(&mut self, id: u32, _: SftpString, _: OpenFlags, _: FileAttributes) -> std::result::Result<Opened, StatusCode> {
+            self.one_more(id)
+        }
+        async fn opendir(&mut self, id: u32, _: SftpString) -> std::result::Result<Opened, StatusCode> {
+            self.one_more(id)
+        }
+        async fn readdir(&mut self, _: u32, _: SftpHandle) -> std::result::Result<Name, StatusCode> {
+            Err(StatusCode::PermissionDenied)
+        }
+        async fn close(&mut self, id: u32, _: SftpHandle) -> std::result::Result<Status, StatusCode> {
+            self.0.fetch_sub(1, SeqCst);
+            Ok(Status { id, status_code: StatusCode::Ok, error_message: String::new(), language_tag: String::new() })
+        }
+        async fn read(&mut self, id: u32, _: SftpHandle, offset: u64, _: u32) -> std::result::Result<Data, StatusCode> {
+            if offset > 0 { return Err(StatusCode::Eof) }
+            Ok(Data { id, data: b"hello".to_vec() })
+        }
+    }
+
+    #[test]
+    fn everything_that_was_opened_is_closed() {
+        let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+        let (open, job) = (Arc::new(AtomicUsize::new(0)), Job::for_tests());
+        let files = runtime.block_on(async {
+            let (here, there) = tokio::io::duplex(1 << 20);
+            server::run(there, Few(open.clone())).await;
+            let files = RawSftpSession::new(here);
+            files.init().await.unwrap();
+            Arc::new(files)
+        });
+        for round in 0..50 {
+            let mut text = String::new();
+            // Read to the end, or let go before anything was read.
+            let mut one = open_file(&files, runtime.handle(), &job, "a", 0).unwrap_or_else(|problem| panic!("file {round}: {}", problem.code));
+            if round % 2 == 0 {
+                one.read_to_string(&mut text).unwrap();
+                assert_eq!(text, "hello");
+            }
+            drop(one);
+            // A folder that cannot be read is closed as well.
+            assert_eq!(runtime.block_on(list_folder(&files, "b", &mut Space::new(4096))).err().map(|problem| problem.code), Some("no_access"), "folder {round}");
+        }
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(open.load(SeqCst), 0);
     }
 }

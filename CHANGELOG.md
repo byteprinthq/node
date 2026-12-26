@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.1
+
+- Fetching many files over SFTP comes to its end: every file is closed again on the other machine. Before, one that allows 1024 open files (most do) let go of the connection after about a thousand files, and an import of more than five thousand gave up. The program on the node has to be updated for this, with the command on the page Node
+
 ## 1.4.0
 
 Update the program on the machines to use these two; everything else goes on with the one that is there.
