@@ -20,6 +20,7 @@ mod motd;
 mod outside;
 mod own;
 mod pair;
+mod pieces;
 mod places;
 mod ports;
 mod problem;

@@ -10,7 +10,7 @@ use Pterodactyl\Services\Extensions\ExtensionSettings;
 /** What the panel knows of the program on one node. The signing key never leaves the panel. */
 final class Link
 {
-    public const array JOBS = ['search', 'sizes', 'fetch', 'backup', 'proxy', 'motd', 'scan'];
+    public const array JOBS = ['search', 'sizes', 'fetch', 'backup', 'proxy', 'motd', 'scan', 'read', 'join'];
 
     private readonly ExtensionSettings $settings;
 

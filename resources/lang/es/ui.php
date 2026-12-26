@@ -87,6 +87,8 @@ return [
         'proxy' => 'Nombres con certificado',
         'motd' => 'Responder estando apagado',
         'scan' => 'Buscar archivos dañinos',
+        'read' => 'Partes de archivos',
+        'join' => 'Subidas por partes',
     ],
     'job_about' => [
         'search' => 'Texto y nombres en todos los archivos de un servidor.',
@@ -96,6 +98,8 @@ return [
         'proxy' => 'Un dominio delante de un puerto.',
         'motd' => 'La lista de servidores muestra un texto mientras un servidor está apagado.',
         'scan' => 'Solo avisa, no cambia nada por sí mismo.',
+        'read' => 'El final de un registro grande, sin cargarlo entero.',
+        'join' => 'Las subidas grandes que siguen tras un corte se convierten en un solo archivo.',
     ],
     'job_needs' => [
         'search' => 'No disponible en esta máquina.',
@@ -105,5 +109,7 @@ return [
         'proxy' => 'Falta Caddy. Añádelo con "Actualizar o añadir partes".',
         'motd' => 'No hay puertos reservados para esto. El menú muestra el comando en «Preparar puertos».',
         'scan' => 'No disponible en esta máquina.',
+        'read' => 'No disponible en esta máquina.',
+        'join' => 'No disponible en esta máquina.',
     ],
 ];

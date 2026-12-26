@@ -16,6 +16,8 @@ each of these things. What people see comes from other extensions that use it.
 |---|---|
 | Search | text and names over all files of a server, with results as they are found |
 | Folder sizes | what takes the space |
+| Parts of files | the end of a large log at once, and archives too large to be loaded |
+| Uploads in pieces | a large upload goes on after a break and becomes one file |
 | Fetch files | from SFTP, FTP (with TLS), an archive or git; goes on after a break |
 | Backups | with [restic](https://restic.net): encrypted, only what changed, in a folder of the node, S3 or SFTP; whole or single files back |
 | Names with certificates | `map.example.com` in front of a port, with [Caddy](https://caddyserver.com) |

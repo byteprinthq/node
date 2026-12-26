@@ -160,7 +160,7 @@ fn backups() -> PathBuf {
     "/var/lib/byteprint-node/backups".into()
 }
 
-pub const JOBS: [&str; 7] = ["search", "sizes", "fetch", "backup", "proxy", "motd", "scan"];
+pub const JOBS: [&str; 9] = ["search", "sizes", "fetch", "backup", "proxy", "motd", "scan", "read", "join"];
 
 impl Config {
     pub fn read(path: &Path) -> Result<Self> {

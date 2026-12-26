@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.0
+
+Update the program on the machines to use these two; everything else goes on with the one that is there.
+
+- `read()`: some bytes of one file, 4 MB at a time and 512 MB a minute for one server. Files 2.0 shows the end of a large log with it at once, follows it, and looks into archives that are too large to be loaded
+- `join()`: puts a file together from pieces that were uploaded through Wings. Each piece is checked by size and SHA-256 while it is written, the file appears as a whole or not at all, and the disk limit of the server counts
+- Both can be switched off for a machine like every other job, on the page Node or in its settings (`off`)
+- Neither works for a server that is suspended, being installed or being moved. Links are not followed, and what the egg hides is not there
+- Two files written at the same time whose very long names begin alike no longer share one unfinished file
+
 ## 1.3.3
 
 - Every page of the panel starts faster: the addresses of Node are only read when somebody asks for them

@@ -87,6 +87,8 @@ return [
         'proxy' => 'Namen mit Zertifikaten',
         'motd' => 'Antworten, wenn aus',
         'scan' => 'Schädliche Dateien suchen',
+        'read' => 'Teile von Dateien',
+        'join' => 'Uploads in Teilen',
     ],
     'job_about' => [
         'search' => 'Text und Namen in allen Dateien eines Servers.',
@@ -96,6 +98,8 @@ return [
         'proxy' => 'Eine Domain vor einem Port.',
         'motd' => 'Die Serverliste zeigt einen Text, solange ein Server aus ist.',
         'scan' => 'Meldet nur und ändert von selbst nichts.',
+        'read' => 'Das Ende eines großen Logs, ohne es ganz zu laden.',
+        'join' => 'Große Uploads, die nach einer Unterbrechung weitergehen, werden zu einer Datei.',
     ],
     'job_needs' => [
         'search' => 'Auf dieser Maschine nicht verfügbar.',
@@ -105,5 +109,7 @@ return [
         'proxy' => 'Caddy fehlt. Ergänze es mit "Aktualisieren oder ergänzen".',
         'motd' => 'Dafür sind keine Ports zurückgelegt. Das Menü zeigt den Befehl unter „Ports einrichten“.',
         'scan' => 'Auf dieser Maschine nicht verfügbar.',
+        'read' => 'Auf dieser Maschine nicht verfügbar.',
+        'join' => 'Auf dieser Maschine nicht verfügbar.',
     ],
 ];

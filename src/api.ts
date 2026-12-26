@@ -2,7 +2,7 @@ import { http } from '@pterodactyl/sdk';
 
 const base = '/api/admin/extensions/node';
 
-export const jobs = ['search', 'sizes', 'fetch', 'backup', 'proxy', 'motd', 'scan'] as const;
+export const jobs = ['search', 'sizes', 'fetch', 'backup', 'proxy', 'motd', 'scan', 'read', 'join'] as const;
 export type Job = (typeof jobs)[number];
 
 export interface NodeRow {

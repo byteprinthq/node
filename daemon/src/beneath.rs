@@ -247,6 +247,13 @@ impl Volume {
         fs::renameat_with(&folder, before, &folder, name, RenameFlags::NOREPLACE).map_err(not_ours)
     }
 
+    /// Only an empty one.
+    pub fn remove_folder(&self, path: &str) -> Result<()> {
+        let path = clean(path)?;
+        let (folder, name) = split(&path);
+        fs::unlinkat(self.folder(folder)?, name, AtFlags::REMOVEDIR).map_err(not_ours)
+    }
+
     pub fn remove_file(&self, path: &str) -> Result<()> {
         let path = clean(path)?;
         let (folder, name) = split(&path);
@@ -492,6 +499,9 @@ impl NewFile<'_> {
             fs::fchmod(&self.file, Mode::from_raw_mode(0o755))?;
         }
         self.set_time(modified)?;
+        if !self.is_ours() {
+            return Err(problem("changed", "Somebody else took the place of this file while it was written."));
+        }
         let before = fs::statat(&self.folder, &self.name, AtFlags::SYMLINK_NOFOLLOW).ok();
         if before.as_ref().is_some_and(|stat| FileType::from_raw_mode(stat.st_mode) == FileType::Directory) {
             return Err(problem("not_file", "A folder with this name is in the way."));
@@ -502,6 +512,15 @@ impl NewFile<'_> {
             self.room.give_back(u64::try_from(stat.st_size).unwrap_or(0));
         }
         Ok(())
+    }
+
+    /// Whether the name of the part still leads to the file that is written here. Two long names can have the same part, and the server can put
+    /// something else there.
+    fn is_ours(&self) -> bool {
+        match (fs::fstat(&self.file), fs::statat(&self.folder, &self.part, AtFlags::SYMLINK_NOFOLLOW)) {
+            (Ok(mine), Ok(there)) => (mine.st_dev, mine.st_ino) == (there.st_dev, there.st_ino),
+            _ => false,
+        }
     }
 
     /// Leaves the part for a later try. Its time says which file it is a part of.
@@ -520,7 +539,7 @@ impl NewFile<'_> {
 
 impl Drop for NewFile<'_> {
     fn drop(&mut self) {
-        if !self.kept && fs::unlinkat(&self.folder, &self.part, AtFlags::empty()).is_ok() {
+        if !self.kept && self.is_ours() && fs::unlinkat(&self.folder, &self.part, AtFlags::empty()).is_ok() {
             self.room.give_back(self.size);
         }
     }

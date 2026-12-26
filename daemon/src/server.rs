@@ -10,7 +10,7 @@ use crate::{
     motd::{self, Doors},
     places::{Kind, Places},
     proxy::{self, Proxy},
-    backup, fetch, sandbox, scan, search, sizes, tls,
+    backup, fetch, pieces, sandbox, scan, search, sizes, tls,
     waiting::{Seat, Waiting},
 };
 use bytes::Bytes;
@@ -44,6 +44,8 @@ pub struct Node {
     pub outside: Outside,
     /// Questions that are answered at once and so are not jobs.
     places: Arc<Places>,
+    meter: Arc<pieces::Meter>,
+    joining: Arc<pieces::Busy>,
     signed: Arc<Semaphore>,
     proxy: Proxy,
     doors: Doors,
@@ -104,7 +106,7 @@ impl Node {
         let proxy = Proxy::open(config.proxy.clone(), config.own_names.clone(), &config.state);
         let asker = motd::Asker::new(config.panel.clone(), config.node.clone(), identity);
         let doors = Doors::open(&config.state, config.motd_ports().filter(|_| !config.off.iter().any(|off| off == "motd")), asker).await;
-        let node = Arc::new(Self { gate, jobs, outside, places: Arc::default(), signed: Arc::new(Semaphore::new(MOST_SIGNED)), proxy, doors, started: now(), config });
+        let node = Arc::new(Self { gate, jobs, outside, places: Arc::default(), meter: Arc::default(), joining: Arc::default(), signed: Arc::new(Semaphore::new(MOST_SIGNED)), proxy, doors, started: now(), config });
         let tidy = node.clone();
         tokio::spawn(async move {
             tidy.proxy.load_all().await;
@@ -296,6 +298,17 @@ impl Node {
                     }
                 }
             }
+            "read" => {
+                let question: pieces::Question = read(body)?;
+                let (volume, meter, name) = (self.volume(claims)?, self.meter.clone(), server(claims)?.to_owned());
+                self.quick(Kind::Files, claims, 20, move |_| pieces::read(&volume, &meter, &name, &question)).await?
+            }
+            "join" => {
+                let order: pieces::Order = read(body)?;
+                pieces::check(&order)?;
+                let (volume, busy, name, limits) = (self.volume(claims)?, self.joining.clone(), server(claims)?.to_owned(), self.config.limits.clone());
+                self.start("join", claims, move |job| pieces::join(job, &volume, &busy, &name, &order, &limits))?
+            }
             "proxy" => self.proxy.list(server(claims)?).await?,
             "proxy/set" => {
                 let mut wanted: proxy::Set = read(body)?;
@@ -356,7 +369,7 @@ impl Node {
             Err(problem) => (None, Err(problem)),
         };
         // Looking after a job happens every other second and is not worth a line.
-        if answer.is_err() || !["job", "info"].contains(&action.as_str()) {
+        if answer.is_err() || !["job", "info", "read"].contains(&action.as_str()) {
             let name = |field: Option<&Option<String>>| field.and_then(|field| field.as_deref()).unwrap_or("-").to_owned();
             let action = if claims.is_some() { &action } else { "?" };
             let end = answer.as_ref().err().map_or("fine", |problem| problem.code);

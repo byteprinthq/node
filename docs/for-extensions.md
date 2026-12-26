@@ -110,6 +110,16 @@ What the egg hides is in no number, and a hidden folder is `not_found` (from 1.1
 
 Counted as Wings counts: a file with two names counts once. `early` means the time was over and the numbers are too small.
 
+### read (from 1.4.0)
+
+```php
+$piece = $program->read('logs/latest.log', -65536, 65536);   // the last 64 KB
+// size: the whole file, from: where the bytes begin, modified, bytes
+```
+
+4 MB at a time, and 512 MB a minute for one server, then `busy`. An offset below zero is counted from the end, one behind the end gives no bytes. What the egg hides is `not_found`, a link
+is `link`, a pipe or a device `not_file`. To download a whole file use the panel's own address for it: it comes straight from Wings.
+
 ### info
 
 `$program->info()` gives `version`, `api`, `arch`, `can`, `off`, `sandbox`, `jobs` and `limits`. You rarely need it; `whyNot()` is made of it.
@@ -277,6 +287,18 @@ fit together. Local places count against the disk of the machine, not of the ser
 with `hidden` when there is a file inside that the egg hides, because it could be read in its new place. There is no copying from one place to another: save twice instead.
 `$seconds` is how long the program may take, 5 to 50.
 Codes: `wrong_key` `no_store` `store_busy` `store` `store_keys` (from 1.2.1: an S3 storage refuses the keys; before it was `store`) `too_slow` `address_unknown` `no_connection` `damaged` `hidden` `not_held` `exists`.
+
+### One file out of pieces (from 1.4.0)
+
+For uploads that go on after a break. Upload the pieces through Wings into `.files-uploads/<a UUID>/`, named by numbers, then:
+
+```php
+$job = $program->join($uuid, [['name' => '00000', 'size' => 67108864, 'sum' => $sha256], …], 'backups/world.zip', replace: false);
+```
+
+Each piece is compared with its size and SHA-256 while it is written; one that is something else ends the job with `changed`. The file is written beside its place and appears as a whole
+or not at all. Then the pieces go. When the job fails they stay for another try, so remove the folder yourself when nobody comes back. While it runs, the server needs room for both,
+otherwise `no_room`. Two for the same file or the same pieces at once: the second is `busy`.
 
 ### Names with certificates
 

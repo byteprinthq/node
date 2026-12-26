@@ -87,6 +87,8 @@ return [
         'proxy' => 'Names with certificates',
         'motd' => 'Answer while off',
         'scan' => 'Look for harmful files',
+        'read' => 'Parts of files',
+        'join' => 'Uploads in pieces',
     ],
     'job_about' => [
         'search' => 'Text and names over all files of a server.',
@@ -96,6 +98,8 @@ return [
         'proxy' => 'A domain in front of a port.',
         'motd' => 'The server list shows a text while a server is off.',
         'scan' => 'Reports only, changes nothing by itself.',
+        'read' => 'The end of a large log, without loading all of it.',
+        'join' => 'Large uploads that go on after a break become one file.',
     ],
     'job_needs' => [
         'search' => 'Not available on this machine.',
@@ -105,5 +109,7 @@ return [
         'proxy' => 'Caddy is missing. Add it with "Update or add parts".',
         'motd' => 'No ports are set aside for this. The menu shows the command under "Set up ports".',
         'scan' => 'Not available on this machine.',
+        'read' => 'Not available on this machine.',
+        'join' => 'Not available on this machine.',
     ],
 ];

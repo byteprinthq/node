@@ -87,6 +87,8 @@ return [
         'proxy' => 'Noms avec certificats',
         'motd' => 'Répondre à l’arrêt',
         'scan' => 'Chercher des fichiers nuisibles',
+        'read' => 'Parties de fichiers',
+        'join' => 'Envois en morceaux',
     ],
     'job_about' => [
         'search' => 'Texte et noms dans tous les fichiers d’un serveur.',
@@ -96,6 +98,8 @@ return [
         'proxy' => 'Un domaine devant un port.',
         'motd' => 'La liste des serveurs affiche un texte quand un serveur est arrêté.',
         'scan' => 'Signale seulement, ne change rien de lui-même.',
+        'read' => 'La fin d’un gros journal, sans tout charger.',
+        'join' => 'Les gros envois repris après une coupure deviennent un seul fichier.',
     ],
     'job_needs' => [
         'search' => 'Non disponible sur cette machine.',
@@ -105,5 +109,7 @@ return [
         'proxy' => 'Caddy manque. Ajoutez-le avec "Mettre à jour ou compléter".',
         'motd' => 'Aucun port n’est réservé pour cela. Le menu montre la commande sous « Préparer les ports ».',
         'scan' => 'Non disponible sur cette machine.',
+        'read' => 'Non disponible sur cette machine.',
+        'join' => 'Non disponible sur cette machine.',
     ],
 ];

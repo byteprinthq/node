@@ -23,7 +23,7 @@ final class Program
     public const string OLDEST = '1.0.0';
 
     /** The one that comes with this extension. The page can be newer. */
-    public const string VERSION = '1.3.2';
+    public const string VERSION = '1.4.0';
 
     /** Bytes of one answer. The longest honest ones have about two million. */
     private const int MOST = 16 * 1024 * 1024;
@@ -537,6 +537,42 @@ final class Program
         return $this->ask('scan/clear', [], 55);
     }
 
+    /**
+     * Some bytes of one file, 4 MB at most: for the end of a large log, or for one part of an archive nobody wants to load as a whole. What the egg
+     * hides is not there. So many bytes a minute, then it is `busy`. From 1.4.0; an older program is `old`.
+     *
+     * @param  int  $offset  below zero it is counted from the end
+     * @return array{size: int, from: int, modified: int, bytes: string} the size of the whole file, where the bytes begin, and the bytes
+     */
+    public function read(string $path, int $offset, int $length): array
+    {
+        $this->needNow('read');
+        $answer = $this->ask('read', ['path' => $path, 'offset' => $offset, 'length' => $length, 'hidden' => $this->hidden()]);
+        $bytes = base64_decode((string) ($answer['data'] ?? ''), true);
+        if ($bytes === false || ! is_int($answer['size'] ?? null) || ! is_int($answer['from'] ?? null) || strlen($bytes) > $length) {
+            throw new Trouble('silent');
+        }
+
+        return ['size' => $answer['size'], 'from' => $answer['from'], 'modified' => (int) ($answer['modified'] ?? 0), 'bytes' => $bytes];
+    }
+
+    /**
+     * Puts one file together from pieces that were uploaded through Wings into `.files-uploads/<upload>/`, checks each by size and SHA-256, and takes the
+     * pieces away afterwards. The file appears as a whole or not at all. While it runs, the server needs room for both. When it fails, the pieces stay
+     * for another try: whoever made them removes them. From 1.4.0; an older program is `old`.
+     *
+     * @param  string  $upload  a UUID
+     * @param  list<array{name: string, size: int, sum: string}>  $pieces  names are digits; in their order
+     * @param  bool  $replace  whether a file that is there may be replaced, otherwise `exists`
+     * @return string the id of the job. Its result: `path` and `size`
+     */
+    public function join(string $upload, array $pieces, string $target, bool $replace = false, ?int $modified = null): string
+    {
+        $this->needNow('join');
+
+        return $this->ask('join', ['upload' => $upload, 'pieces' => $pieces, 'target' => $target, 'replace' => $replace, 'modified' => $modified, 'hidden' => $this->hidden(), 'disk' => (int) $this->server?->disk])['job'];
+    }
+
     /** @return array<string, mixed> the state of a job; `ended` is null while it runs */
     public function job(string $id): array
     {
@@ -586,6 +622,16 @@ final class Program
     private function seconds(int $seconds): array
     {
         return $seconds === 50 || ! $this->can('backup_exact') ? [] : ['seconds' => $seconds];
+    }
+
+    /** Not for an older program, and not for a server that is suspended, installed or moved right now: Wings opens no files of it either. */
+    private function needNow(string $job): void
+    {
+        $this->need($job);
+        if (($reason = $this->whyNot($job)) !== null) {
+            throw new Trouble($reason);
+        }
+        ($this->server ?? throw new Trouble('question'))->validateCurrentState();
     }
 
     private function need(string $job): void
